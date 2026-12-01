@@ -195,6 +195,11 @@ private fun includeProjects(projectPaths: List<String>) {
 
 private fun includeProjects(directory: File, path: String, maxDepth: Int = 1) = includeProjects(findProjects(directory, path, maxDepth))
 
+// Make sure all the quality checks run even if some fail. With project isolation, the start parameter can only be changed here.
+if (gradle.startParameter.taskNames.any { it.substringAfterLast(":") == "runQualityChecks" }) {
+    gradle.startParameter.isContinueOnFailure = true
+}
+
 // Enterprise build detection. By default, the build is an Enterprise build if the enterprise submodule contains
 // some Gradle projects. This can be overridden with the Gradle property `element.enterprise` (true or false),
 // for instance to build the FOSS version while the submodule is checked out: `./gradlew -Pelement.enterprise=false ...`
@@ -207,7 +212,14 @@ if (isEnterpriseBuild) {
     includeProjects(enterpriseProjects)
 }
 // Read by `Project.isEnterpriseBuild` in the plugins module.
-gradle.extra["isEnterpriseBuild"] = isEnterpriseBuild
+// With project isolation, the projects can not read the extra properties of the Gradle instance, so set it on each project.
+// Copy the value to a local variable, so that the isolated action does not capture the settings script.
+run {
+    val isEnterpriseBuildValue = isEnterpriseBuild
+    gradle.lifecycle.beforeProject {
+        extra["isEnterpriseBuild"] = isEnterpriseBuildValue
+    }
+}
 
 includeProjects(File(rootDir, "features"), ":features")
 includeProjects(File(rootDir, "libraries"), ":libraries")
